@@ -100,7 +100,21 @@ async function securityTxt(base: URL): Promise<FoundContact[]> {
     .map(({ email }) => ({ kind: "email", value: email, foundOn: url }));
 }
 
-export type SiteFindings = { contacts: FoundContact[]; profile: SiteProfile };
+/** A pricing page or a checkout link on the home page: the product charges, so its maker runs a business. */
+const PRICING_PATH = /\/(pricing|plans?|prices?|preise|tarife?|tarifs|tarifas|precios|precos|prezzi|fiyatlar|fiyatlandirma)(\/|\.html?|$)/i;
+const PRICING_TEXT = /^\s*(pricing|plans|plans (&|and) pricing|prices|preise|tarifs|precios|preços|prezzi|fiyatlar|fiyatlandırma)\s*$/i;
+const CHECKOUT = /^https?:\/\/(buy\.stripe\.com|checkout\.stripe\.com|([a-z0-9-]+\.)?gumroad\.com\/l\/|[a-z0-9-]+\.lemonsqueezy\.com\/(checkout|buy)|(buy|checkout)\.paddle\.com)/i;
+
+function linksPricing(links: { href: string; text: string }[], base: URL): boolean {
+  return links.some((link) => {
+    if (CHECKOUT.test(link.href) || PRICING_TEXT.test(link.text)) return true;
+    if (!URL.canParse(link.href, base)) return false;
+    const url = new URL(link.href, base);
+    return sameSite(url, base) && PRICING_PATH.test(url.pathname);
+  });
+}
+
+export type SiteFindings = { contacts: FoundContact[]; profile: SiteProfile; pricing: boolean };
 
 /**
  * Scans a product site's home page and its likely contact pages, and reads its logo and description.
@@ -176,7 +190,9 @@ export async function crawlSite(website: string): Promise<SiteFindings> {
       if (rank >= 0) offer(link.href, rank);
     }
   };
-  offerLinks(scan(homePage.html, homePage.url));
+  const homeLinks = scan(homePage.html, homePage.url);
+  let pricing = linksPricing(homeLinks, base);
+  offerLinks(homeLinks);
 
   const robots = await fetchRobots(base);
   let extraPages = 0;
@@ -187,7 +203,11 @@ export async function crawlSite(website: string): Promise<SiteFindings> {
     visited.add(root.toString());
     extraPages++;
     const page = await load(root.toString()).catch(() => null);
-    if (page) offerLinks(scan(page.html, page.url));
+    if (page) {
+      const links = scan(page.html, page.url);
+      pricing ||= linksPricing(links, base);
+      offerLinks(links);
+    }
   }
 
   // Contact and imprint pages the home page doesn't link are often still in the sitemap.
@@ -226,7 +246,7 @@ export async function crawlSite(website: string): Promise<SiteFindings> {
   if (!hasEmail() && robots.allowed(new URL("/.well-known/security.txt", base))) {
     contacts.push(...(await securityTxt(base)));
   }
-  return { contacts: dedupe(contacts), profile: await finishProfile(profile, base.toString()) };
+  return { contacts: dedupe(contacts), profile: await finishProfile(profile, base.toString()), pricing };
 }
 
 /** Emails and links a Hacker News user put in their public profile. */
@@ -237,7 +257,8 @@ export async function hnProfile(username: string): Promise<FoundContact[]> {
   const about = user?.about;
   if (!about) return [];
   const foundOn = `https://news.ycombinator.com/user?id=${username}`;
-  const $ = cheerio.load(about);
+  // A space before each paragraph and line break, or .text() glues "site.com<p>jane@site.com" into one address.
+  const $ = cheerio.load(about.replace(/<(p|br)\b/gi, " <$1"));
   // Profiles often write "name [at] domain [dot] com" or "name at domain dot com" to dodge scrapers.
   const contacts: FoundContact[] = extractEmails(`${about} ${deobfuscate($.text())}`).map(({ email }) => ({
     kind: "email",
@@ -317,6 +338,8 @@ export type ProductFindings = {
   profile: SiteProfile;
   /** False when a lookup was skipped (GitHub API limit), so a later `enrich --retry-missing` should try again. */
   complete: boolean;
+  /** The maker's site links a pricing page or a checkout; null when no site was read. */
+  pricing: boolean | null;
 };
 
 /**
@@ -329,6 +352,7 @@ export async function findContacts(product: { website: string; hnAuthors: string
   const { key, platform } = productKey(product.website);
   let profile = NO_PROFILE;
   let complete = true;
+  let pricing: boolean | null = null;
 
   let site: string | null = platform ? null : product.website;
   /** The site is the product's own, not its developer's or owner's, so its logo and description are the product's. */
@@ -369,6 +393,7 @@ export async function findContacts(product: { website: string; hnAuthors: string
     try {
       const found = await crawlSite(site);
       contacts.push(...found.contacts);
+      pricing = found.pricing;
       if (siteIsProduct) {
         profile = {
           logoUrl: found.profile.logoUrl ?? profile.logoUrl,
@@ -392,7 +417,23 @@ export async function findContacts(product: { website: string; hnAuthors: string
       complete = false;
     }
   }
-  return { contacts: dedupe(contacts), profile, complete };
+  return { contacts: dedupe(contacts), profile, complete, pricing };
+}
+
+/**
+ * Whether the home page links a pricing page or a checkout, for products crawled before that was recorded.
+ * One request; null when the page can't be read (error, bot wall, or an empty client-rendered shell).
+ */
+export async function sitePricing(website: string): Promise<boolean | null> {
+  const home = await fetchSitePage(website, { retries: 0, timeoutMs: 10_000 });
+  if (home.status >= 400 || !/html/i.test(home.contentType) || isChallenge(home.text) || looksClientRendered(home.text)) {
+    return null;
+  }
+  const $ = cheerio.load(home.text);
+  const links = $("a[href]")
+    .map((_, el) => ({ href: $(el).attr("href") ?? "", text: $(el).text() }))
+    .get();
+  return linksPricing(links, new URL(home.url));
 }
 
 /** Logo and description only, for products checked before they were recorded: one or two requests. */

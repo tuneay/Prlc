@@ -44,7 +44,7 @@ export async function enrichProducts(opts: EnrichOptions, log = console.log) {
         return;
       }
       try {
-        const { contacts, profile, complete } = await findContacts({
+        const { contacts, profile, complete, pricing } = await findContacts({
           website: product.website,
           hnAuthors: product.hn_authors,
         });
@@ -66,6 +66,7 @@ export async function enrichProducts(opts: EnrichOptions, log = console.log) {
             contacts_version = ${complete ? CRAWL_VERSION : null},
             logo_url = coalesce(${profile.logoUrl}, logo_url),
             description = coalesce(${profile.description}, description),
+            has_pricing = coalesce(${pricing}, has_pricing),
             profile_checked_at = now()
           where id = ${product.id}
         `;

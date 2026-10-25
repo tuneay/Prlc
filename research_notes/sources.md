@@ -17,8 +17,8 @@ kendi sitesi olan bir ürüne bağlanma oranı. Kurulanlarda ölçülen değer, 
 |---|---|---|---|---|---|---|
 | **HN "Who is hiring?"** | HN Algolia API (`author_whoishiring` + `/items/{id}`); resmi HN API'si de var | ~210 siteli ilan, ~65 yeni şirket | 184 aylık başlık (2011–), 93.381 ilan, 19.655 şirket | ilanların %81'inde şirketin kendi sitesi bulundu; bulunanların %100'ü gerçek alan adı | API herkese açık, PrLc zaten kullanıyor | **Kuruldu** (`hnhiring`) |
 | **TinyLaunch** | Haftalık arşiv sayfaları (`/launch-archive/YYYY/MM/DD`), sayfa içi veri; sitemap'te listeli | ~1.100 | 16.121 lansman (sitemap'teki diğer ~3.500 sayfa ileri tarihli planlı lansman) | %97,9 | robots `/launch-archive` ve `/launch` serbest, `/api` yasak. Şartlarda kazıma/otomasyon yasağı yok | **Kuruldu** (`tinylaunch`) |
-| **Fazier** | `/launches/sitemap.xml` + lansman sayfası ("Visit" linki, `launch_date`) | ~400 (tahmin) | ~8.700 | %97,0 (ilk 754 sayfa) | robots `/launches/` serbest (`/launch/` yasak). Şartlar: "kullanıcı verisini izinsiz toplama" yasak → yapıcı adı alınmıyor, sadece ürün bilgisi | **Kuruldu** (`fazier`) |
-| **DevHunt** | `/sitemaps/tools.xml` + araç sayfası (JSON-LD `sameAs`, `launch_date`) | ~190 (tahmin) | ~6.500 | %93,2 (ilk 1.254 sayfa; bir kısmı GitHub reposu) | robots `/tool/` serbest, `/api/` yasak. Şartlar sayfası yok; proje açık kaynak (MIT) | **Kuruldu** (`devhunt`) |
+| **Fazier** | `/launches/sitemap.xml` + lansman sayfası ("Visit" linki, `launch_date`) | ~310 | 8.741 | %97,0 | robots `/launches/` serbest (`/launch/` yasak). Şartlar: "kullanıcı verisini izinsiz toplama" yasak → yapıcı adı alınmıyor, sadece ürün bilgisi | **Kuruldu** (`fazier`) |
+| **DevHunt** | `/sitemaps/tools.xml` + araç sayfası (JSON-LD `sameAs`, `launch_date`) | ~210 | 6.494 | %96,0 (elenenler çoğunlukla GitHub reposu ve ücretsiz alt alan adı) | robots `/tool/` serbest, `/api/` yasak. Şartlar sayfası yok; proje açık kaynak (MIT) | **Kuruldu** (`devhunt`) |
 | **Antler portföyü** | `/portfolio?0b933bfd_page=N` (22 sayfa, kartlarda site linki) | ~30 | 1.092 şirket (sitede "1.800+" yazıyor, listede bu kadar) | %99,8 | robots `/portfolio` serbest, `/portfolio/company/` yasak, `Crawl-delay: 10` uygulanıyor. Kullanım şartları sayfası yok | **Kuruldu** (`antler`) |
 | Launch HN | HN Algolia (`tags=launch_hn`) | ~15 | ~1.200 | yüksek | API serbest | Atlandı: neredeyse hepsi YC şirketi, `yc` kaynağında zaten var. İstenirse tek sorguyla eklenir |
 | Show HN (daha eski) | Mevcut toplayıcı, `--days` | — | 2008'den bu yana ~150 bin gönderi | ~%55 | API serbest | Kod gerekmiyor: `collect --only showhn --days 3650` |
@@ -81,14 +81,14 @@ kendi sitesi olan bir ürüne bağlanma oranı. Kurulanlarda ölçülen değer, 
 
 | Kaynak | Lansman satırı | Siteli | Ürüne bağlanan | Elenen (`skip_reason`) | Ürün | Eski kaynaklarda (PH, Show HN, YC) olmayan ürün |
 |---|---|---|---|---|---|---|
-| HN "Who is hiring?" | 75.460 | 75.460 | 75.460 | 0 | 19.655 | 18.984 |
-| TinyLaunch | 16.121 | 16.121 | 15.775 | 346 (çoğu *.vercel.app vb.) | 15.324 | 13.348 |
-| DevHunt (sürüyor) | 1.254 / ~6.500 | 1.254 | 1.122 | 82 (GitHub reposu, ücretsiz alt alan adı) | 1.093 | 1.022 |
-| Antler | 1.092 | 1.082 | 1.080 | 2 | 1.079 | 1.050 |
-| Fazier (sürüyor) | 754 / ~8.700 | 754 | 683 | 21 | 664 | 612 |
+| HN "Who is hiring?" | 75.460 | 75.460 | 75.460 | 0 | 19.655 | 18.938 |
+| TinyLaunch | 16.121 | 16.121 | 15.775 | 346 (çoğu *.vercel.app vb.) | 15.324 | 13.241 |
+| Fazier | 8.741 | 8.741 | 8.482 | 259 | 8.021 | 7.172 |
+| DevHunt | 6.499 | 6.499 | 6.236 | 263 (GitHub reposu, ücretsiz alt alan adı) | 5.852 | 5.104 |
+| Antler | 1.092 | 1.082 | 1.080 | 2 | 1.079 | 1.044 |
 
-Toplam: yeni kaynaklar şimdiden eski kaynaklarda olmayan **~35.000 ürün** ekledi (Fazier ve DevHunt
-geçmişi bitince ~13.000 daha bekleniyor). HN ilanlarında ürünü olan şirketlerin sayısı ilan sayısından
+Toplam: yeni kaynaklar eski kaynaklarda olmayan **42.058 ürün** ekledi; veritabanındaki ürün sayısı
+82.307 oldu. Bir ürün birden fazla yeni kaynakta olabildiği için satırların toplamı daha büyük. HN ilanlarında ürünü olan şirketlerin sayısı ilan sayısından
 az, çünkü aynı şirket her ay yeniden ilan veriyor.
 
 Bilinen sınırlar:

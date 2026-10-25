@@ -9,3 +9,6 @@ export const formatNumber = (n: number) => numberFormat.format(n);
 /** One "what they do" line: the launch tagline, else the description from the product's own site. */
 export const summaryOf = (p: { tagline: string | null; description: string | null }) =>
   p.tagline?.trim() || p.description?.trim() || null;
+
+/** "2026-10-25" in local time, for <input type="date">. */
+export const toDateInput = (d: Date | null) => (d ? d.toLocaleDateString("sv-SE") : "");

@@ -12,6 +12,13 @@ import { enrichProducts, fillProfiles } from "@/enrich/run";
 import { sql } from "@/lib/db";
 import { sleep } from "@/lib/http";
 import { linkLaunches, recordRun } from "@/lib/store";
+import { createDueFollowups } from "@/mail/followups";
+import { runMailLoop } from "@/mail/loop";
+import { listMailboxes, testMailbox } from "@/mail/mailboxes";
+import { closeImapPool } from "@/mail/pool";
+import { sendDue } from "@/mail/send";
+import { syncAll } from "@/mail/sync";
+import { scoreProducts } from "@/scoring";
 
 const USAGE = `Usage: npm run prlc -- <command> [options]
 
@@ -29,7 +36,14 @@ const USAGE = `Usage: npm run prlc -- <command> [options]
               --retry-missing       instead, re-check products still without an email (once per crawl version)
               --profiles            instead, only read logo and description for products checked before
   worker    Keep everything moving: collect every --every hours (default 6),
-            and in between resolve links and find contacts in small batches
+            and in between resolve links, find contacts and rescore in small batches.
+            Also runs the mail loop below.
+  score     Recompute every product's priority score (scripts/score-products.ts prints a calibration report)
+  mail sync       Read connected inboxes: replies, out-of-office, "no thanks", bounces
+  mail followups  Draft the follow-ups that are due (they wait for approval in /mail)
+  mail send       Send approved emails that are due (one per mailbox; the loop paces the rest)
+  mail run        Only the mail loop: send approved emails every minute, sync inboxes every 5 minutes
+  mail test       Log in to every connected mailbox (SMTP + IMAP)
   stats     Print row counts`;
 
 const { positionals, values } = parseArgs({
@@ -97,6 +111,8 @@ async function profiles() {
 async function worker() {
   const every = Number(values.every) * 3_600_000;
   let nextCollect = 0;
+  // Mail runs beside collect/enrich on its own clock, so an approved email never waits behind a long crawl.
+  void runMailLoop();
   for (;;) {
     try {
       if (Date.now() >= nextCollect) {
@@ -106,6 +122,7 @@ async function worker() {
       // Small batches, newest first, so fresh launches never wait behind the archive.
       const resolved = await resolveAndLink(300);
       const enriched = await enrich(500);
+      console.log("score", await scoreProducts({ onlyChanged: true }));
       await stats();
       const idle = resolved.pending === 0 && enriched.checked - enriched.deferred === 0;
       if (idle) {
@@ -116,6 +133,28 @@ async function worker() {
       console.error("worker step failed:", err);
       await sleep(60_000);
     }
+  }
+}
+
+async function mail(sub: string | undefined) {
+  switch (sub) {
+    case "sync":
+      return console.log("sync", await syncAll());
+    case "followups":
+      return console.log("followups", await createDueFollowups());
+    case "send":
+      return console.log("send", await sendDue());
+    case "run":
+      return runMailLoop();
+    case "test":
+      for (const mb of await listMailboxes()) {
+        const { smtp, imap } = await testMailbox(mb.id);
+        console.log(mb.from_email, { smtp: smtp ?? "ok", imap: imap ?? "ok" });
+      }
+      return;
+    default:
+      console.log(USAGE);
+      process.exitCode = 1;
   }
 }
 
@@ -150,6 +189,11 @@ async function main() {
       return values.profiles ? profiles() : enrich(limit, values["retry-missing"]);
     case "worker":
       return worker();
+    case "mail":
+      return mail(positionals[1]);
+    case "score":
+      console.log("score", await scoreProducts({ log: console.log }));
+      return;
     case "stats":
       return stats();
     default:
@@ -163,4 +207,5 @@ main()
     console.error(err);
     process.exitCode = 1;
   })
-  .finally(() => sql.end());
+  // Outreach sends file a copy in Sent over a pooled IMAP connection; close it so one-shot commands exit.
+  .finally(() => Promise.all([sql.end(), closeImapPool()]));
